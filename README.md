@@ -42,6 +42,10 @@ DeskFolio/
     └── tests/              # vitest + supertest + mongodb-memory-server
 ```
 
+## Live
+
+<https://deskfolio.onrender.com> (Render free web service + MongoDB Atlas free M0). Health check: `/api/health`.
+
 ## Deploying
 
 One free Render web service (API + web app on one URL) + free MongoDB Atlas: see [DEPLOYMENT.md](DEPLOYMENT.md).
