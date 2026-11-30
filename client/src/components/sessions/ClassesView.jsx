@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, History, NotebookText, PlayCircle, Radio, Video } from 'lucide-react';
+import { CalendarPlus, History, NotebookText, PlayCircle, Radio, Trash2, Video } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { lockerApi, sessionsApi } from '../../api/endpoints.js';
 import { errorMessage } from '../../api/client.js';
 import { useFetch } from '../../hooks/useFetch.js';
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageSpinner, Select } from '../ui/index.jsx';
+import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageSpinner, Select, useConfirm } from '../ui/index.jsx';
 import { NextClassBanner } from './NextClassBanner.jsx';
 import { formatDateTime, formatRelative, toLocalInputValue } from '../../utils/format.js';
 
@@ -93,7 +93,7 @@ function SessionModal({ open, onClose, spaceId, session, onSaved }) {
   );
 }
 
-function SessionRow({ s, isOwner, onEdit, upcoming }) {
+function SessionRow({ s, isOwner, onEdit, onDelete, upcoming }) {
   return (
     <div className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1">
@@ -125,7 +125,12 @@ function SessionRow({ s, isOwner, onEdit, upcoming }) {
           <span className="self-center text-xs text-zinc-400">No recording yet</span>
         ))}
         {isOwner && (
-          <Button size="sm" variant="ghost" onClick={() => onEdit(s)}>Edit</Button>
+          <>
+            <Button size="sm" variant="ghost" onClick={() => onEdit(s)}>Edit</Button>
+            <Button size="sm" variant="ghost" onClick={() => onDelete(s)} aria-label={`Delete ${s.title}`} title="Delete class">
+              <Trash2 className="size-4 text-zinc-400" />
+            </Button>
+          </>
         )}
       </div>
     </div>
@@ -136,6 +141,30 @@ function SessionRow({ s, isOwner, onEdit, upcoming }) {
 export default function ClassesView({ spaceId, isOwner, canView }) {
   const history = useFetch(() => (canView ? sessionsApi.history(spaceId) : Promise.resolve(null)), [spaceId, canView]);
   const [modal, setModal] = useState(null); // null | 'new' | session
+  const [confirm, confirmModal] = useConfirm();
+
+  const remove = (s) =>
+    confirm({
+      title: 'Delete this class?',
+      body: (
+        <>
+          <span className="font-medium text-zinc-900">{s.title}</span> ({formatDateTime(s.scheduledAt)}) will disappear from the
+          schedule and the catch-up history, including its meeting and recording links. Linked notes stay in the locker.
+        </>
+      ),
+      confirmLabel: 'Delete class',
+      danger: true,
+      action: async () => {
+        try {
+          await sessionsApi.remove(s._id);
+          toast.success('Class deleted');
+          history.reload();
+        } catch (err) {
+          toast.error(errorMessage(err));
+          throw err;
+        }
+      },
+    });
 
   if (!canView) {
     return (
@@ -164,7 +193,7 @@ export default function ClassesView({ spaceId, isOwner, canView }) {
         <h3 className="mb-2 text-sm font-semibold text-zinc-700">Coming up</h3>
         {ahead.length ? (
           <Card className="divide-y divide-zinc-100">
-            {ahead.map((s) => <SessionRow key={s._id} s={s} upcoming isOwner={isOwner} onEdit={setModal} />)}
+            {ahead.map((s) => <SessionRow key={s._id} s={s} upcoming isOwner={isOwner} onEdit={setModal} onDelete={remove} />)}
           </Card>
         ) : (
           <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-6 text-center text-sm text-zinc-500">
@@ -186,7 +215,7 @@ export default function ClassesView({ spaceId, isOwner, canView }) {
               <li key={s._id} className="relative">
                 <span aria-hidden className="absolute top-5 -left-[26px] size-3 rounded-full border-2 border-white bg-indigo-500 ring-1 ring-indigo-200" />
                 <Card>
-                  <SessionRow s={s} isOwner={isOwner} onEdit={setModal} />
+                  <SessionRow s={s} isOwner={isOwner} onEdit={setModal} onDelete={remove} />
                 </Card>
               </li>
             ))}
@@ -198,6 +227,7 @@ export default function ClassesView({ spaceId, isOwner, canView }) {
         )}
       </section>
 
+      {confirmModal}
       {modal && (
         <SessionModal
           open

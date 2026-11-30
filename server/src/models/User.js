@@ -27,12 +27,16 @@ const userSchema = new mongoose.Schema(
       required: true,
     },
     avatarUrl: { type: String, trim: true, default: '' },
+    // Bumped on password change; tokens carrying an older version stop working,
+    // which signs the account out on every other device.
+    tokenVersion: { type: Number, default: 0, select: false },
   },
   {
     timestamps: true,
     toJSON: {
       transform(_doc, ret) {
         delete ret.passwordHash;
+        delete ret.tokenVersion;
         delete ret.__v;
         return ret;
       },

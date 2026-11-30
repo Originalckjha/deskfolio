@@ -1,33 +1,98 @@
+import { env } from '../config/env.js';
 import { Space } from '../models/Space.js';
 import { Enrollment } from '../models/Enrollment.js';
 import { EducatorProfile } from '../models/EducatorProfile.js';
 import { ROLES } from '../models/User.js';
 import { ApiError } from '../utils/ApiError.js';
 import { generateJoinCode } from '../utils/joinCode.js';
-import { getSpaceAccess } from '../services/access.js';
+import { getSpaceAccess, requireSpaceOwner } from '../services/access.js';
 
 const isDuplicate = (err, field) => err?.code === 11000 && err.keyPattern?.[field];
 
-// POST /spaces  (EDUCATOR)
-export async function createSpace(req, res) {
-  const { title, subject, isPublic } = req.valid.body;
-
+/** Runs `write(code)` with fresh join codes until one is unique (collisions are very rare). */
+async function withUniqueJoinCode(write) {
   // 32^7 ≈ 34 billion codes, so a collision is rare; retry a few times just in case.
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
-      const space = await Space.create({
-        educatorId: req.user.id,
-        title,
-        subject,
-        isPublic,
-        joinCode: generateJoinCode(),
-      });
-      return res.status(201).json({ success: true, space });
+      return await write(generateJoinCode());
     } catch (err) {
       if (!isDuplicate(err, 'joinCode')) throw err;
     }
   }
   throw new ApiError(500, 'Could not generate a unique join code, please retry');
+}
+
+// POST /spaces  (EDUCATOR)
+export async function createSpace(req, res) {
+  const { title, subject, isPublic } = req.valid.body;
+
+  const owned = await Space.countDocuments({ educatorId: req.user.id });
+  if (owned >= env.MAX_SPACES_PER_EDUCATOR) {
+    throw ApiError.forbidden(`You can have at most ${env.MAX_SPACES_PER_EDUCATOR} spaces`);
+  }
+
+  const space = await withUniqueJoinCode((joinCode) =>
+    Space.create({ educatorId: req.user.id, title, subject, isPublic, joinCode }),
+  );
+  res.status(201).json({ success: true, space });
+}
+
+// PATCH /spaces/:spaceId  (owner) → title, subject, public/private
+export async function updateSpace(req, res) {
+  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  const updated = await Space.findByIdAndUpdate(
+    space._id,
+    { $set: req.valid.body },
+    { returnDocument: 'after', runValidators: true },
+  ).lean();
+  res.json({ success: true, space: updated });
+}
+
+// POST /spaces/:spaceId/join-code  (owner) → new code; the old one stops working
+export async function regenerateJoinCode(req, res) {
+  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  const updated = await withUniqueJoinCode((joinCode) =>
+    Space.findByIdAndUpdate(space._id, { $set: { joinCode } }, { returnDocument: 'after', runValidators: true }).lean(),
+  );
+  res.json({ success: true, joinCode: updated.joinCode });
+}
+
+// GET /spaces/:spaceId/students  (owner)
+export async function listStudents(req, res) {
+  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  const enrollments = await Enrollment.find({ spaceId: space._id })
+    .sort({ joinedAt: -1 })
+    .limit(2000)
+    .populate('studentId', 'fullName avatarUrl')
+    .lean();
+  res.json({
+    success: true,
+    students: enrollments
+      .filter((e) => e.studentId)
+      .map((e) => ({
+        _id: e.studentId._id,
+        fullName: e.studentId.fullName,
+        avatarUrl: e.studentId.avatarUrl ?? '',
+        joinedAt: e.joinedAt,
+      })),
+  });
+}
+
+// DELETE /spaces/:spaceId/students/:studentId  (owner)
+// Removes access only. Any rating the student already gave stays: an educator must not be
+// able to delete critical reviews by removing the students who wrote them.
+export async function removeStudent(req, res) {
+  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  const { deletedCount } = await Enrollment.deleteOne({ spaceId: space._id, studentId: req.valid.params.studentId });
+  if (!deletedCount) throw ApiError.notFound('That student is not in this space');
+  res.json({ success: true });
+}
+
+// DELETE /spaces/:spaceId/enrollment  (STUDENT) → leave a space
+export async function leaveSpace(req, res) {
+  const { deletedCount } = await Enrollment.deleteOne({ spaceId: req.valid.params.spaceId, studentId: req.user.id });
+  if (!deletedCount) throw ApiError.notFound('You are not in this space');
+  res.json({ success: true });
 }
 
 // GET /spaces/my  (role-aware)

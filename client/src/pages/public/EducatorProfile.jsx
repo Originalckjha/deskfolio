@@ -9,7 +9,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { Avatar, Badge, Button, Card, EmptyState, ErrorState, PageSpinner, Textarea } from '../../components/ui/index.jsx';
 import { StarInput, Stars } from '../../components/ui/StarRating.jsx';
 import { LockerItemRow } from '../../components/locker/LockerItemRow.jsx';
-import { formatDate } from '../../utils/format.js';
+import { formatDate, formatDateTime } from '../../utils/format.js';
 import NotFound from './NotFound.jsx';
 
 function RateBox({ educator, viewer, onRated }) {
@@ -27,6 +27,16 @@ function RateBox({ educator, viewer, onRated }) {
     );
   }
   if (user.role !== 'STUDENT') return null;
+  if (viewer?.enrolled && !viewer.canRate && viewer.ratableAt) {
+    return (
+      <Card className="p-5 text-sm text-zinc-600">
+        <p className="font-medium text-zinc-900">You can rate {educator.fullName.split(' ')[0]} soon</p>
+        <p className="mt-1">
+          New members can leave a rating from {formatDateTime(viewer.ratableAt)}. The short wait keeps ratings honest.
+        </p>
+      </Card>
+    );
+  }
   if (!viewer?.canRate) {
     return (
       <Card className="p-5 text-sm text-zinc-600">

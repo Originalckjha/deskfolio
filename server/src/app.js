@@ -8,6 +8,7 @@ import morgan from 'morgan';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
 import { apiLimiter } from './middleware/rateLimit.js';
+import { clientIp } from './utils/clientIp.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import apiRoutes from './routes/index.js';
 
@@ -69,7 +70,13 @@ export function createApp() {
     }),
   );
   app.use(express.json({ limit: '1mb' }));
-  if (env.NODE_ENV !== 'test') app.use(morgan(env.isProd ? 'combined' : 'dev'));
+  if (env.NODE_ENV !== 'test') {
+    // Like morgan's "combined", but with the real visitor IP instead of the proxy's.
+    morgan.token('client-ip', (req) => clientIp(req));
+    const combinedWithClientIp =
+      ':client-ip - :remote-user [:date[clf]] ":method :url HTTP/:http-version" :status :res[content-length] ":referrer" ":user-agent"';
+    app.use(morgan(env.isProd ? combinedWithClientIp : 'dev'));
+  }
 
   app.get('/api/health', (_req, res) => {
     const dbUp = mongoose.connection.readyState === 1;

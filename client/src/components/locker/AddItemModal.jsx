@@ -12,9 +12,28 @@ const ACCEPT = '.pdf,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp';
 
 const blank = { title: '', folderName: '', visibility: 'ENROLLED_ONLY', contentMarkdown: '', fileUrl: '', file: null };
 
-export default function AddItemModal({ open, onClose, spaceId, folders = [], onCreated }) {
-  const [kind, setKind] = useState('note');
-  const [form, setForm] = useState(blank);
+const kindOf = (item) =>
+  item?.itemType === 'RICH_NOTE' ? 'note' : item?.itemType === 'EXTERNAL_LINK' ? 'link' : item ? 'file' : 'note';
+const formFrom = (item) =>
+  item
+    ? {
+        ...blank,
+        title: item.title,
+        folderName: item.folderName === 'General' ? '' : item.folderName,
+        visibility: item.visibility,
+        contentMarkdown: item.contentMarkdown ?? '',
+        fileUrl: item.itemType === 'EXTERNAL_LINK' ? item.fileUrl : '',
+      }
+    : blank;
+
+/**
+ * Add a note, file or link — or, with `editItem`, edit an existing one
+ * (notes need `contentMarkdown` loaded). Remount it with a `key` per item.
+ */
+export default function AddItemModal({ open, onClose, spaceId, folders = [], onCreated, editItem = null, onUpdated }) {
+  const editing = Boolean(editItem);
+  const [kind, setKind] = useState(() => kindOf(editItem));
+  const [form, setForm] = useState(() => formFrom(editItem));
   const [saving, setSaving] = useState(false);
   const [progress, setProgress] = useState(0);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -32,8 +51,29 @@ export default function AddItemModal({ open, onClose, spaceId, folders = [], onC
     setForm((f) => ({ ...f, file, title: f.title || file.name.replace(/\.[^.]+$/, '') }));
   };
 
+  const saveEdit = async () => {
+    const body = { title: form.title, folderName: form.folderName.trim() || 'General', visibility: form.visibility };
+    if (kind === 'note') {
+      if (!form.contentMarkdown.trim()) return toast.error('A note needs some content');
+      body.contentMarkdown = form.contentMarkdown;
+    }
+    if (kind === 'link') body.fileUrl = form.fileUrl.trim();
+    setSaving(true);
+    try {
+      const { item } = await lockerApi.update(editItem._id, body);
+      toast.success('Saved');
+      onUpdated?.(item);
+      onClose();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const submit = async (e) => {
     e.preventDefault();
+    if (editing) return saveEdit();
     const common = { title: form.title, folderName: form.folderName.trim() || 'General', visibility: form.visibility };
     let payload;
     if (kind === 'note') {
@@ -68,26 +108,28 @@ export default function AddItemModal({ open, onClose, spaceId, folders = [], onC
       open={open}
       onClose={close}
       size="lg"
-      title="Add to Notes Locker"
+      title={editing ? `Edit ${kind}` : 'Add to Notes Locker'}
       footer={
         <>
           <Button variant="secondary" onClick={close} disabled={saving}>Cancel</Button>
           <Button type="submit" form="add-item" loading={saving}>
-            {saving && kind === 'file' && progress < 100 ? `Uploading ${progress}%` : 'Save'}
+            {saving && !editing && kind === 'file' && progress < 100 ? `Uploading ${progress}%` : editing ? 'Save changes' : 'Save'}
           </Button>
         </>
       }
     >
-      <Tabs
-        className="mb-4"
-        value={kind}
-        onChange={setKind}
-        tabs={[
-          { value: 'note', label: 'Note', icon: NotebookText },
-          { value: 'file', label: 'File', icon: FileUp },
-          { value: 'link', label: 'Link', icon: Link2 },
-        ]}
-      />
+      {!editing && (
+        <Tabs
+          className="mb-4"
+          value={kind}
+          onChange={setKind}
+          tabs={[
+            { value: 'note', label: 'Note', icon: NotebookText },
+            { value: 'file', label: 'File', icon: FileUp },
+            { value: 'link', label: 'Link', icon: Link2 },
+          ]}
+        />
+      )}
       <form id="add-item" onSubmit={submit} className="space-y-4">
         <Field label="Title">
           {(id) => <Input id={id} required maxLength={160} value={form.title} onChange={set('title')} placeholder="Chapter 4 – Laws of Motion" />}
@@ -128,7 +170,13 @@ export default function AddItemModal({ open, onClose, spaceId, folders = [], onC
           </Field>
         )}
 
-        {kind === 'file' && (
+        {kind === 'file' && editing && (
+          <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600">
+            The file itself can't be swapped here. To replace it, delete this item and upload the new file.
+          </p>
+        )}
+
+        {kind === 'file' && !editing && (
           <label
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {

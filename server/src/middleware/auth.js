@@ -22,8 +22,13 @@ async function resolveUser(token) {
     );
   }
 
-  const user = await User.findById(payload.sub).select('fullName email role avatarUrl').lean();
+  const user = await User.findById(payload.sub).select('fullName email role avatarUrl +tokenVersion').lean();
   if (!user) throw ApiError.unauthorized('Account no longer exists');
+  // Tokens issued before the last password change are no longer valid.
+  // (Tokens from before tokenVersion existed carry no `tv`; treat that as version 0.)
+  if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw ApiError.unauthorized('Session expired, please log in again');
+  }
 
   return {
     id: String(user._id),

@@ -4,15 +4,17 @@ import toast from 'react-hot-toast';
 import { lockerApi } from '../../api/endpoints.js';
 import { errorMessage } from '../../api/client.js';
 import { useFetch } from '../../hooks/useFetch.js';
-import { Button, Card, EmptyState, ErrorState, PageSpinner, cx } from '../ui/index.jsx';
+import { Button, Card, EmptyState, ErrorState, PageSpinner, cx, useConfirm } from '../ui/index.jsx';
 import { LockerItemRow } from './LockerItemRow.jsx';
 import AddItemModal from './AddItemModal.jsx';
 
-/** Folder-grouped Notes Locker for one space. Owners can add and delete items. */
+/** Folder-grouped Notes Locker for one space. Owners can add, edit and delete items. */
 export default function LockerView({ spaceId, isOwner, onChange }) {
   const locker = useFetch(() => lockerApi.list(spaceId), [spaceId]);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState(null); // full item (notes include their Markdown)
   const [collapsed, setCollapsed] = useState(() => new Set());
+  const [confirm, confirmModal] = useConfirm();
 
   const toggle = (name) =>
     setCollapsed((s) => {
@@ -21,13 +23,40 @@ export default function LockerView({ spaceId, isOwner, onChange }) {
       return n;
     });
 
-  const remove = async (item) => {
-    if (!window.confirm(`Delete "${item.title}"? This can't be undone.`)) return;
+  const changed = () => {
+    locker.reload();
+    onChange?.();
+  };
+
+  const remove = (item) =>
+    confirm({
+      title: 'Delete this item?',
+      body: (
+        <>
+          <span className="font-medium text-zinc-900">“{item.title}”</span> will be removed from the locker
+          {item.itemType === 'FILE_UPLOAD' ? ' and its file deleted' : ''}. Classes linking to it lose the link. This can't be undone.
+        </>
+      ),
+      confirmLabel: 'Delete',
+      danger: true,
+      action: async () => {
+        try {
+          await lockerApi.remove(item._id);
+          toast.success('Deleted');
+          changed();
+        } catch (err) {
+          toast.error(errorMessage(err));
+          throw err;
+        }
+      },
+    });
+
+  const edit = async (item) => {
+    if (item.itemType !== 'RICH_NOTE') return setEditing(item);
     try {
-      await lockerApi.remove(item._id);
-      toast.success('Deleted');
-      locker.reload();
-      onChange?.();
+      // The list leaves out note text; load it before editing.
+      const { item: full } = await lockerApi.get(item._id);
+      setEditing(full);
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -37,6 +66,7 @@ export default function LockerView({ spaceId, isOwner, onChange }) {
   if (locker.error) return <ErrorState error={locker.error} onRetry={locker.reload} />;
 
   const { folders, totalItems } = locker.data;
+  const folderNames = folders.map((f) => f.folderName);
 
   return (
     <div>
@@ -78,7 +108,13 @@ export default function LockerView({ spaceId, isOwner, onChange }) {
                 {isOpen && (
                   <div className="divide-y divide-zinc-100 border-t border-zinc-100">
                     {f.items.map((item) => (
-                      <LockerItemRow key={item._id} item={item} showVisibility={isOwner} onDelete={isOwner ? remove : undefined} />
+                      <LockerItemRow
+                        key={item._id}
+                        item={item}
+                        showVisibility={isOwner}
+                        onEdit={isOwner ? edit : undefined}
+                        onDelete={isOwner ? remove : undefined}
+                      />
                     ))}
                   </div>
                 )}
@@ -89,16 +125,27 @@ export default function LockerView({ spaceId, isOwner, onChange }) {
       )}
 
       {isOwner && (
-        <AddItemModal
-          open={adding}
-          onClose={() => setAdding(false)}
-          spaceId={spaceId}
-          folders={folders.map((f) => f.folderName)}
-          onCreated={() => {
-            locker.reload();
-            onChange?.();
-          }}
-        />
+        <>
+          <AddItemModal
+            open={adding}
+            onClose={() => setAdding(false)}
+            spaceId={spaceId}
+            folders={folderNames}
+            onCreated={changed}
+          />
+          {editing && (
+            <AddItemModal
+              key={editing._id}
+              open
+              editItem={editing}
+              spaceId={spaceId}
+              folders={folderNames}
+              onClose={() => setEditing(null)}
+              onUpdated={changed}
+            />
+          )}
+          {confirmModal}
+        </>
       )}
     </div>
   );

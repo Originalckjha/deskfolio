@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, LogOut, Menu, Trophy, X } from 'lucide-react';
+import { LayoutDashboard, LogOut, Menu, Settings, Trophy, X } from 'lucide-react';
 import { useAuth, dashboardPathFor } from '../../context/AuthContext.jsx';
 import { Avatar, Button, cx } from '../ui/index.jsx';
 
@@ -47,6 +47,11 @@ export default function Navbar() {
       )}
     </>
   );
+  const accountLink = user && (
+    <NavLink to="/account" className={linkClass}>
+      <Settings className="size-4" /> Account
+    </NavLink>
+  );
 
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-200/80 bg-white/80 backdrop-blur">
@@ -59,13 +64,17 @@ export default function Navbar() {
         <div className="hidden items-center gap-2 md:flex">
           {status === 'loading' ? null : user ? (
             <>
-              <div className="flex items-center gap-2 pr-1">
+              <Link
+                to="/account"
+                title="Account settings"
+                className="flex items-center gap-2 rounded-lg py-1 pr-2 pl-1 transition-colors hover:bg-zinc-100"
+              >
                 <Avatar name={user.fullName} src={user.avatarUrl} size="sm" />
                 <div className="leading-tight">
                   <p className="text-sm font-medium">{user.fullName}</p>
                   <p className="text-xs text-zinc-500 capitalize">{user.role.toLowerCase()}</p>
                 </div>
-              </div>
+              </Link>
               <Button variant="ghost" size="sm" onClick={signOut} aria-label="Log out">
                 <LogOut className="size-4" />
               </Button>
@@ -94,7 +103,10 @@ export default function Navbar() {
 
       {open && (
         <div className="border-t border-zinc-200/80 bg-white px-4 pb-4 md:hidden">
-          <nav className="flex flex-col gap-1 pt-3">{links}</nav>
+          <nav className="flex flex-col gap-1 pt-3">
+            {links}
+            {accountLink}
+          </nav>
           <div className="mt-3 border-t border-zinc-100 pt-3">
             {user ? (
               <div className="flex items-center justify-between">

@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { EducatorProfile } from '../models/EducatorProfile.js';
 import { EducatorRating } from '../models/EducatorRating.js';
 import { Enrollment } from '../models/Enrollment.js';
@@ -8,10 +9,24 @@ import { ApiError } from '../utils/ApiError.js';
 import { escapeRegex } from '../utils/slug.js';
 import { recalculateEducatorStats } from '../services/ranking.js';
 
-/** Verified rating rule: the student must be enrolled in one of the educator's spaces. */
-async function isEnrolledWithEducator(studentId, educatorId) {
+const formatWhen = (date) =>
+  date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC';
+
+/**
+ * Verified rating rule: the student must be enrolled in one of the educator's spaces,
+ * and (to slow down sock-puppet accounts) have been enrolled for minHours.
+ * Returns { enrolled, canRate, ratableAt }.
+ */
+export async function ratingEligibility(studentId, educatorId, minHours = env.RATING_MIN_ENROLLED_HOURS) {
   const spaceIds = await Space.find({ educatorId }).distinct('_id');
-  return spaceIds.length > 0 && Boolean(await Enrollment.exists({ studentId, spaceId: { $in: spaceIds } }));
+  if (spaceIds.length === 0) return { enrolled: false, canRate: false, ratableAt: null };
+  const first = await Enrollment.findOne({ studentId, spaceId: { $in: spaceIds } })
+    .sort({ joinedAt: 1 })
+    .select('joinedAt')
+    .lean();
+  if (!first) return { enrolled: false, canRate: false, ratableAt: null };
+  const ratableAt = new Date(new Date(first.joinedAt).getTime() + minHours * 3_600_000);
+  return { enrolled: true, canRate: ratableAt.getTime() <= Date.now(), ratableAt };
 }
 
 // Reviews show "Priya S." rather than full names.
@@ -27,8 +42,12 @@ export async function rateEducator(req, res) {
   const { rating, reviewText } = req.valid.body;
 
   if (!(await EducatorProfile.exists({ userId: educatorId }))) throw ApiError.notFound('Educator not found');
-  if (!(await isEnrolledWithEducator(req.user.id, educatorId))) {
+  const eligibility = await ratingEligibility(req.user.id, educatorId);
+  if (!eligibility.enrolled) {
     throw ApiError.forbidden('You can only rate educators whose space you have joined');
+  }
+  if (!eligibility.canRate) {
+    throw ApiError.forbidden(`New members can rate after ${env.RATING_MIN_ENROLLED_HOURS} hours, from ${formatWhen(eligibility.ratableAt)}`);
   }
 
   const filter = { educatorId, studentId: req.user.id };
@@ -99,7 +118,8 @@ export async function getEducatorProfile(req, res) {
     const mine = await EducatorRating.findOne({ educatorId, studentId: req.user.id })
       .select('rating reviewText updatedAt')
       .lean();
-    viewer = { canRate: await isEnrolledWithEducator(req.user.id, educatorId), myRating: mine };
+    const { enrolled, canRate, ratableAt } = await ratingEligibility(req.user.id, educatorId);
+    viewer = { enrolled, canRate, ratableAt, myRating: mine };
   }
 
   const { userId: user, ...rest } = profile;

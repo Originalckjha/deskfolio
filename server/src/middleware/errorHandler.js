@@ -38,6 +38,13 @@ export function errorHandler(err, _req, res, _next) {
   } else if (err?.type === 'entity.parse.failed') {
     status = 400;
     message = 'Malformed JSON body';
+  } else if (err?.type === 'entity.too.large') {
+    status = 413;
+    message = 'Request body is too large';
+  } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status < 500 && err.expose) {
+    // Other client errors raised by Express's body parsers (bad charset, aborted request...).
+    status = err.status;
+    message = err.message;
   }
 
   if (status >= 500) console.error(err);

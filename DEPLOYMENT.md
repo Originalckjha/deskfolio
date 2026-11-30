@@ -54,6 +54,15 @@ N chars (…)` shows what Render used (never the password itself):
 - `tlsv1 alert` / timeout → Atlas is blocking Render: check Network Access (step 1.3) and that the cluster
   isn't paused.
 
+### Security and abuse settings (already in `render.yaml`)
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` | Render sits behind Cloudflare, so `req.ip` is a shared internal proxy address. Rate limits and logs use Cloudflare's real-visitor header instead. Only set this behind a proxy that overwrites the header. |
+| `CLIENT_ORIGINS` | `https://deskfolio.onrender.com` | Sites allowed to call the API from a browser. Add your custom domain here if you set one up. |
+| `RATING_MIN_ENROLLED_HOURS` | `24` | How long a student must be enrolled before rating, to slow down fake "student" accounts. |
+| `MAX_SPACES_PER_EDUCATOR` / `MAX_ITEMS_PER_SPACE` / `MAX_SESSIONS_PER_SPACE` | `30` / `300` / `300` | Caps that stop one account from filling the free 512 MB database. |
+
 ### Free-tier behaviour
 
 - The service **sleeps after about 15 minutes** without visits. The next visit takes 30–60 seconds while it

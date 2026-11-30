@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Download, ExternalLink, FileText, Globe, Image, Link2, Lock, NotebookText, Presentation, Trash2, Users } from 'lucide-react';
+import { Download, ExternalLink, FileText, Globe, Image, Link2, Lock, NotebookText, Pencil, Presentation, Trash2, Users } from 'lucide-react';
 import { lockerApi } from '../../api/endpoints.js';
 import { Badge, Button, cx } from '../ui/index.jsx';
 import { formatDate, formatFileSize } from '../../utils/format.js';
@@ -37,7 +37,7 @@ function typeLabel(item) {
  * One locker item. Notes open in the Quick Revision reader; files and links open in a
  * new tab while the download counter is bumped in the background.
  */
-export function LockerItemRow({ item, showVisibility = false, onDelete }) {
+export function LockerItemRow({ item, showVisibility = false, onDelete, onEdit }) {
   const { Icon, color } = iconFor(item);
   const isNote = item.itemType === 'RICH_NOTE';
   const vis = visibilityMeta[item.visibility];
@@ -82,7 +82,7 @@ export function LockerItemRow({ item, showVisibility = false, onDelete }) {
 
       <div className="flex shrink-0 items-center gap-1.5">
         {showVisibility && vis && (
-          <Badge tone={vis.tone} className="hidden sm:inline-flex">
+          <Badge tone={vis.tone} className="max-sm:hidden">
             <vis.icon className="size-3" /> {vis.label}
           </Badge>
         )}
@@ -91,8 +91,13 @@ export function LockerItemRow({ item, showVisibility = false, onDelete }) {
             {item.itemType === 'EXTERNAL_LINK' ? <ExternalLink className="size-4" /> : <Download className="size-4" />}
           </span>
         )}
+        {onEdit && (
+          <Button variant="ghost" size="xs" aria-label={`Edit ${item.title}`} title="Edit" onClick={() => onEdit(item)}>
+            <Pencil className="size-4 text-zinc-400 hover:text-zinc-700" />
+          </Button>
+        )}
         {onDelete && (
-          <Button variant="ghost" size="xs" aria-label={`Delete ${item.title}`} onClick={() => onDelete(item)}>
+          <Button variant="ghost" size="xs" aria-label={`Delete ${item.title}`} title="Delete" onClick={() => onDelete(item)}>
             <Trash2 className="size-4 text-zinc-400 hover:text-red-600" />
           </Button>
         )}

@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { ClassSession, SESSION_STATUS } from '../models/ClassSession.js';
 import { LockerItem } from '../models/LockerItem.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -26,11 +27,23 @@ async function assertNoteInSpace(linkedNoteId, spaceId) {
 // POST /spaces/:spaceId/sessions  (EDUCATOR owner)
 export async function createSession(req, res) {
   const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  if ((await ClassSession.countDocuments({ spaceId: space._id })) >= env.MAX_SESSIONS_PER_SPACE) {
+    throw ApiError.forbidden(`This space has reached its limit of ${env.MAX_SESSIONS_PER_SPACE} classes`);
+  }
   const body = req.valid.body;
   await assertNoteInSpace(body.linkedNoteId, space._id);
 
   const session = await ClassSession.create({ ...body, spaceId: space._id });
   res.status(201).json({ success: true, session });
+}
+
+// DELETE /sessions/:id  (EDUCATOR owner)
+export async function deleteSession(req, res) {
+  const session = await ClassSession.findById(req.valid.params.id).lean();
+  if (!session) throw ApiError.notFound('Class session not found');
+  await requireSpaceOwner(session.spaceId, req.user);
+  await ClassSession.deleteOne({ _id: session._id });
+  res.json({ success: true });
 }
 
 // PATCH /sessions/:id  (EDUCATOR owner): e.g. add the recording link after class

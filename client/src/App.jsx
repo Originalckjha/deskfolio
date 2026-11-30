@@ -15,6 +15,7 @@ const EducatorDashboard = lazy(() => import('./pages/dashboard/EducatorDashboard
 const StudentDashboard = lazy(() => import('./pages/dashboard/StudentDashboard.jsx'));
 const SpacePage = lazy(() => import('./pages/dashboard/SpacePage.jsx'));
 const QuickRevision = lazy(() => import('./pages/dashboard/QuickRevision.jsx'));
+const Account = lazy(() => import('./pages/dashboard/Account.jsx'));
 
 export default function App() {
   return (
@@ -37,6 +38,9 @@ export default function App() {
           </Route>
           <Route path="dashboard/student" element={<ProtectedRoute roles={['STUDENT']} />}>
             <Route index element={<StudentDashboard />} />
+          </Route>
+          <Route path="account" element={<ProtectedRoute />}>
+            <Route index element={<Account />} />
           </Route>
 
           <Route path="home" element={<Navigate to="/" replace />} />

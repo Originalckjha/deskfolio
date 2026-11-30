@@ -49,6 +49,25 @@ const schema = z.object({
 
   RANKING_MIN_REVIEWS_M: z.coerce.number().positive().default(10),
   RANKING_BASELINE_C: z.coerce.number().min(1).max(5).default(4.0),
+
+  // Header holding the real visitor IP when behind a trusted proxy that overwrites it
+  // (Render sits behind Cloudflare: "cf-connecting-ip"). Unset = use req.ip.
+  // Only set this when every request really passes through that proxy, or it can be spoofed.
+  CLIENT_IP_HEADER: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .optional()
+    .transform((v) => v || undefined),
+
+  // Abuse limits that keep one account from filling the free 512 MB database.
+  MAX_SPACES_PER_EDUCATOR: z.coerce.number().int().positive().default(30),
+  MAX_ITEMS_PER_SPACE: z.coerce.number().int().positive().default(300),
+  MAX_SESSIONS_PER_SPACE: z.coerce.number().int().positive().default(300),
+
+  // A student must have been enrolled this long before rating, which slows down
+  // sock-puppet accounts that join a space just to rate it.
+  RATING_MIN_ENROLLED_HOURS: z.coerce.number().min(0).max(24 * 30).default(24),
 });
 
 // MONGODB_PASSWORD (and optional MONGODB_USER) override the credentials in MONGODB_URI,

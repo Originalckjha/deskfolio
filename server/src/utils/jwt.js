@@ -3,8 +3,9 @@ import { env } from '../config/env.js';
 
 const ALGORITHM = 'HS256';
 
-export function signToken(user) {
-  return jwt.sign({ role: user.role }, env.JWT_SECRET, {
+/** `tv` is the user's tokenVersion; a password change bumps it and invalidates older tokens. */
+export function signToken(user, tokenVersion = user.tokenVersion ?? 0) {
+  return jwt.sign({ role: user.role, tv: tokenVersion }, env.JWT_SECRET, {
     subject: String(user._id),
     expiresIn: env.JWT_EXPIRES_IN,
     algorithm: ALGORITHM,

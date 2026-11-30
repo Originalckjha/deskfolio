@@ -35,6 +35,13 @@ services:
         sync: false
       - key: JWT_SECRET
         generateValue: true
+      # Render is fronted by Cloudflare: req.ip is an internal proxy shared by all visitors,
+      # so rate limits must key on Cloudflare's CF-Connecting-IP (which it always overwrites).
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      # The site and API share one origin, so no other site needs cross-origin access.
+      - key: CLIENT_ORIGINS
+        value: https://deskfolio.onrender.com
       - key: JWT_EXPIRES_IN
         value: 7d
       # File uploads (PDF/PPT/images) also need CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and

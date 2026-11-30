@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { LockerItem, ITEM_TYPES } from '../models/LockerItem.js';
 import { ClassSession } from '../models/ClassSession.js';
 import { ApiError } from '../utils/ApiError.js';
@@ -11,6 +12,10 @@ const LIST_FIELDS = '-contentMarkdown -filePublicId -__v';
 // JSON body for notes/links, or multipart/form-data with a `file` field for uploads.
 export async function createItem(req, res) {
   const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  // Checked before any upload, so a full space never sends files to Cloudinary.
+  if ((await LockerItem.countDocuments({ spaceId: space._id })) >= env.MAX_ITEMS_PER_SPACE) {
+    throw ApiError.forbidden(`This space has reached its limit of ${env.MAX_ITEMS_PER_SPACE} items`);
+  }
   const body = req.valid.body;
   const base = {
     spaceId: space._id,
@@ -96,6 +101,29 @@ export async function registerDownload(req, res) {
     { returnDocument: 'after', projection: 'fileUrl downloadCount itemType' },
   ).lean();
   res.json({ success: true, fileUrl: updated.fileUrl ?? null, downloadCount: updated.downloadCount });
+}
+
+// PATCH /locker/:id  (EDUCATOR owner) → title, folder, visibility; note text or link URL
+export async function updateItem(req, res) {
+  const item = await LockerItem.findById(req.valid.params.id);
+  if (!item) throw ApiError.notFound('Item not found');
+  if (String(item.educatorId) !== req.user.id) throw ApiError.forbidden('You can only edit your own items');
+
+  const { title, folderName, visibility, contentMarkdown, fileUrl } = req.valid.body;
+  if (contentMarkdown !== undefined && item.itemType !== ITEM_TYPES.RICH_NOTE) {
+    throw ApiError.badRequest('Only notes have text content');
+  }
+  if (fileUrl !== undefined && item.itemType !== ITEM_TYPES.EXTERNAL_LINK) {
+    throw ApiError.badRequest('Only links have an editable URL (re-upload a file to replace it)');
+  }
+
+  item.set(
+    Object.fromEntries(
+      Object.entries({ title, folderName, visibility, contentMarkdown, fileUrl }).filter(([, v]) => v !== undefined),
+    ),
+  );
+  await item.save(); // runs the model's per-type checks (non-empty note, http(s) link)
+  res.json({ success: true, item: strip(item) });
 }
 
 // DELETE /locker/:id  (EDUCATOR owner)

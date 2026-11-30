@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Check, Copy, LoaderCircle, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { copyText } from '../../utils/format.js';
@@ -11,6 +11,7 @@ const variants = {
   secondary: 'border border-zinc-200 bg-white text-zinc-800 shadow-sm hover:bg-zinc-50',
   ghost: 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900',
   danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
+  dangerSolid: 'bg-red-600 text-white shadow-sm hover:bg-red-500 active:bg-red-700',
   dark: 'bg-zinc-900 text-white shadow-sm hover:bg-zinc-800',
 };
 const sizes = {
@@ -237,6 +238,56 @@ export function Tabs({ tabs, value, onChange, className }) {
       ))}
     </div>
   );
+}
+
+// ---------- Confirm dialog ----------
+/**
+ * In-app confirmation dialog (instead of window.confirm).
+ *   const [confirm, confirmModal] = useConfirm();
+ *   confirm({ title, body, confirmLabel, danger: true, action: async () => {...} });
+ *   ...render {confirmModal} once in the component.
+ * `action` shows its own success/error toasts; the dialog closes when it succeeds.
+ */
+export function useConfirm() {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ask = useCallback((opts) => setState(opts), []);
+
+  const modal = (
+    <Modal
+      open={Boolean(state)}
+      onClose={() => !busy && setState(null)}
+      title={state?.title ?? ''}
+      footer={
+        <>
+          <Button variant="secondary" onClick={() => setState(null)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button
+            variant={state?.danger ? 'dangerSolid' : 'primary'}
+            loading={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await state.action();
+                setState(null);
+              } catch {
+                /* the action reported the error; keep the dialog open */
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            {state?.confirmLabel ?? 'Confirm'}
+          </Button>
+        </>
+      }
+    >
+      <div className="text-sm leading-relaxed text-zinc-600">{state?.body}</div>
+    </Modal>
+  );
+
+  return [ask, modal];
 }
 
 // ---------- Copy button ----------

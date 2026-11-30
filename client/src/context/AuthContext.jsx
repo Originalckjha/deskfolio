@@ -58,6 +58,12 @@ export function AuthProvider({ children }) {
       register: async (body) => applySession(await authApi.register(body)),
       logout,
       refresh,
+      updateProfile: async (body) => applySession(await authApi.updateMe(body)),
+      // The server signs out every other device and returns a fresh token for this one.
+      changePassword: async (body) => {
+        const res = await authApi.changePassword(body);
+        tokenStore.set(res.token);
+      },
     }),
     [user, educatorProfile, status, applySession, logout, refresh],
   );

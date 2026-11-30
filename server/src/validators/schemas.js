@@ -36,12 +36,39 @@ export const loginBody = z.object({
   password: z.string().min(1).max(72),
 });
 
+const nonEmpty = (b) => Object.keys(b).length > 0;
+
+export const updateMeBody = z
+  .object({
+    fullName: z.string().trim().min(2).max(80),
+    bio: z.string().trim().max(1000),
+    subjects: z.array(subjectName).min(1, 'Add at least one subject').max(10),
+  })
+  .partial()
+  .refine(nonEmpty, 'Nothing to update');
+
+export const changePasswordBody = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password').max(72),
+  newPassword: z.string().min(8, 'New password must be at least 8 characters').max(72),
+});
+
 // ---------- spaces ----------
 export const createSpaceBody = z.object({
   title: z.string().trim().min(2).max(120),
   subject: subjectName,
   isPublic: boolish.default(true),
 });
+
+export const updateSpaceBody = z
+  .object({
+    title: z.string().trim().min(2).max(120),
+    subject: subjectName,
+    isPublic: boolish,
+  })
+  .partial()
+  .refine(nonEmpty, 'Nothing to update');
+
+export const studentParams = z.object({ spaceId: objectId, studentId: objectId });
 
 export const joinSpaceBody = z.object({
   joinCode: z
@@ -60,6 +87,17 @@ export const createLockerBody = z.object({
   fileUrl: optionalUrl,
   visibility: z.enum(Object.values(VISIBILITY)).default(VISIBILITY.ENROLLED_ONLY),
 });
+
+export const updateLockerBody = z
+  .object({
+    title: z.string().trim().min(1).max(160),
+    folderName: z.string().trim().max(60).transform((v) => v || 'General'),
+    visibility: z.enum(Object.values(VISIBILITY)),
+    contentMarkdown: z.string().max(200_000),
+    fileUrl: httpUrl,
+  })
+  .partial()
+  .refine(nonEmpty, 'Nothing to update');
 
 // ---------- class sessions ----------
 export const createSessionBody = z.object({

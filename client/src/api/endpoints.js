@@ -6,6 +6,8 @@ export const authApi = {
   register: (body) => data(api.post('/auth/register', body)),
   login: (body) => data(api.post('/auth/login', body)),
   me: () => data(api.get('/auth/me')),
+  updateMe: (body) => data(api.patch('/auth/me', body)),
+  changePassword: (body) => data(api.post('/auth/change-password', body)),
 };
 
 export const spacesApi = {
@@ -13,6 +15,11 @@ export const spacesApi = {
   mine: () => data(api.get('/spaces/my')),
   join: (joinCode) => data(api.post('/spaces/join', { joinCode })),
   get: (spaceId) => data(api.get(`/spaces/${spaceId}`)),
+  update: (spaceId, body) => data(api.patch(`/spaces/${spaceId}`, body)),
+  newJoinCode: (spaceId) => data(api.post(`/spaces/${spaceId}/join-code`)),
+  students: (spaceId) => data(api.get(`/spaces/${spaceId}/students`)),
+  removeStudent: (spaceId, studentId) => data(api.delete(`/spaces/${spaceId}/students/${studentId}`)),
+  leave: (spaceId) => data(api.delete(`/spaces/${spaceId}/enrollment`)),
 };
 
 export const lockerApi = {
@@ -21,6 +28,7 @@ export const lockerApi = {
   /** `payload` is a plain object (note/link) or FormData (file upload). */
   create: (spaceId, payload, onUploadProgress) =>
     data(api.post(`/spaces/${spaceId}/locker`, payload, { onUploadProgress })),
+  update: (id, body) => data(api.patch(`/locker/${id}`, body)),
   download: (id) => data(api.patch(`/locker/${id}/download`)),
   remove: (id) => data(api.delete(`/locker/${id}`)),
 };
@@ -28,6 +36,7 @@ export const lockerApi = {
 export const sessionsApi = {
   create: (spaceId, body) => data(api.post(`/spaces/${spaceId}/sessions`, body)),
   update: (id, body) => data(api.patch(`/sessions/${id}`, body)),
+  remove: (id) => data(api.delete(`/sessions/${id}`)),
   history: (spaceId) => data(api.get(`/spaces/${spaceId}/history`)),
 };
 
