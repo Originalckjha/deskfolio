@@ -25,8 +25,13 @@ services:
         value: production
       - key: NODE_VERSION
         value: "22"
-      # Full Atlas connection string, with your password and /deskfolio before the "?"
+      # Database address WITHOUT the password (nothing secret, so it lives here in git).
       - key: MONGODB_URI
+        value: mongodb+srv://deskfolio_app@cluster0.yb2nc1u.mongodb.net/deskfolio?retryWrites=true&w=majority&appName=Cluster0
+      # Only the password, pasted straight from Atlas (Database Access → deskfolio_app →
+      # Edit → Edit Password → Autogenerate → Copy). Render asks for it when creating the
+      # Blueprint; the app adds it to the address above.
+      - key: MONGODB_PASSWORD
         sync: false
       - key: JWT_SECRET
         generateValue: true

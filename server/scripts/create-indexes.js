@@ -28,7 +28,7 @@ import * as models from '../src/models/index.js';
     const other = pw.length - letters - digits;
     console.info(
       `[indexes] connecting: ${scheme}://${decodeURIComponent(user) || '(no user)'} @ ${host}${db || ' (no database name)'}` +
-        ` | password: ${pw.length} chars (${letters} letters, ${digits} digits, ${other} other)`,
+        ` | password from ${env.mongoPasswordSource}: ${pw.length} chars (${letters} letters, ${digits} digits, ${other} other)`,
     );
     if (/db_password/i.test(pw) || /[<>]/.test(pw)) {
       console.warn('[indexes] WARNING: the password still contains the "<db_password>" placeholder text or "<" / ">".');

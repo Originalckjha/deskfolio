@@ -1,6 +1,6 @@
 import dotenv from 'dotenv';
 import { z } from 'zod';
-import { cleanMongoUri, maskMongoUri, mongoUriProblems } from './mongoUri.js';
+import { cleanMongoUri, maskMongoUri, mongoUriProblems, withCredentials } from './mongoUri.js';
 
 dotenv.config({ quiet: true });
 
@@ -51,7 +51,14 @@ const schema = z.object({
   RANKING_BASELINE_C: z.coerce.number().min(1).max(5).default(4.0),
 });
 
-const parsed = schema.safeParse(process.env);
+// MONGODB_PASSWORD (and optional MONGODB_USER) override the credentials in MONGODB_URI,
+// so the password can live in its own dashboard box, pasted straight from Atlas.
+const rawEnv = { ...process.env };
+if (rawEnv.MONGODB_PASSWORD) {
+  rawEnv.MONGODB_URI = withCredentials(rawEnv.MONGODB_URI, rawEnv.MONGODB_PASSWORD, rawEnv.MONGODB_USER);
+}
+
+const parsed = schema.safeParse(rawEnv);
 
 if (!parsed.success) {
   console.error('Invalid environment configuration:');
@@ -64,6 +71,7 @@ if (!parsed.success) {
 export const env = Object.freeze({
   ...parsed.data,
   isProd: parsed.data.NODE_ENV === 'production',
+  mongoPasswordSource: process.env.MONGODB_PASSWORD ? 'MONGODB_PASSWORD' : 'MONGODB_URI',
   cloudinaryEnabled: Boolean(
     parsed.data.CLOUDINARY_CLOUD_NAME &&
       parsed.data.CLOUDINARY_API_KEY &&

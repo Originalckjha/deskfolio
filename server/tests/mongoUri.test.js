@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cleanMongoUri, maskMongoUri, mongoUriProblems } from '../src/config/mongoUri.js';
+import { cleanMongoUri, maskMongoUri, mongoUriProblems, withCredentials } from '../src/config/mongoUri.js';
 
 const GOOD = 'mongodb+srv://user:Abc123xyz@cluster0.abcde.mongodb.net/deskfolio?retryWrites=true&w=majority';
 
@@ -24,6 +24,43 @@ describe('MONGODB_URI helpers', () => {
     expect(cleanMongoUri(cleaned)).toBe(cleaned);
     // Plain passwords are untouched.
     expect(cleanMongoUri(GOOD)).toBe(GOOD);
+  });
+
+  describe('MONGODB_PASSWORD (withCredentials)', () => {
+    const NO_PW = 'mongodb+srv://deskfolio_app@cluster0.abcde.mongodb.net/deskfolio?retryWrites=true&w=majority';
+    const WITH = (pw) => NO_PW.replace('deskfolio_app@', `deskfolio_app:${pw}@`);
+
+    it('adds the password to a URI that has none', () => {
+      const uri = cleanMongoUri(withCredentials(NO_PW, 'Abc123xyz'));
+      expect(uri).toBe(WITH('Abc123xyz'));
+      expect(mongoUriProblems(uri)).toEqual([]);
+    });
+
+    it('replaces a password already in the URI (even a wrong or placeholder one)', () => {
+      for (const old of ['oldpass', '<db_password>', 'p@ss']) {
+        expect(cleanMongoUri(withCredentials(WITH(old), 'Abc123xyz'))).toBe(WITH('Abc123xyz'));
+      }
+    });
+
+    it('trims whitespace and newlines from pasting, but keeps the password itself exactly', () => {
+      expect(cleanMongoUri(withCredentials(NO_PW, '  Abc123xyz\n'))).toBe(WITH('Abc123xyz'));
+      const odd = 'p@ss:w/rd?#%x';
+      const uri = cleanMongoUri(withCredentials(NO_PW, odd));
+      expect(decodeURIComponent(uri.match(/deskfolio_app:([^@]+)@/)[1])).toBe(odd);
+      expect(mongoUriProblems(uri)).toEqual([]);
+    });
+
+    it('uses MONGODB_USER when given and leaves the URI alone without a password', () => {
+      expect(cleanMongoUri(withCredentials(NO_PW, 'Abc123xyz', 'other_user'))).toBe(
+        WITH('Abc123xyz').replace('deskfolio_app:', 'other_user:'),
+      );
+      expect(withCredentials(NO_PW, '')).toBe(NO_PW);
+      expect(withCredentials(NO_PW, undefined)).toBe(NO_PW);
+    });
+
+    it('explains a missing password', () => {
+      expect(mongoUriProblems(cleanMongoUri(NO_PW)).join()).toMatch(/set MONGODB_PASSWORD/);
+    });
   });
 
   it('catches a leftover <db_password> placeholder even after encoding', () => {

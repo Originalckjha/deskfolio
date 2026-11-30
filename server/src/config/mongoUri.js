@@ -41,6 +41,31 @@ function encodeCredentials(uri) {
   return `${scheme}${enc(user)}${pass === null ? '' : `:${enc(pass)}`}@${hostAndRest}`;
 }
 
+/**
+ * Puts a separately supplied password (and optionally user) into the URI, replacing any
+ * password already in it. This lets a hosting dashboard keep the password in its own box
+ * (MONGODB_PASSWORD), pasted straight from Atlas, instead of edited into a long URI.
+ * The password is taken exactly as given; only surrounding whitespace/newlines from
+ * pasting are removed.
+ */
+export function withCredentials(uri, password, user) {
+  if (typeof uri !== 'string' || typeof password !== 'string') return uri;
+  const pw = password.trim();
+  if (!pw) return uri;
+  const m = uri.trim().match(/^(mongodb(?:\+srv)?:\/\/)(?:(.*)@)?([^@]*)$/i);
+  if (!m) return uri;
+  const [, scheme, creds = '', hostAndRest] = m;
+  const existingUser = creds.includes(':') ? creds.slice(0, creds.indexOf(':')) : creds;
+  let name = (typeof user === 'string' && user.trim()) || existingUser;
+  if (!name) return uri; // no user to attach the password to; validation will explain
+  try {
+    name = decodeURIComponent(name);
+  } catch {
+    /* keep as typed */
+  }
+  return `${scheme}${encodeURIComponent(name)}:${encodeURIComponent(pw)}@${hostAndRest}`;
+}
+
 /** The URI with the password replaced by •••, safe to log. */
 export function maskMongoUri(uri) {
   // Mask everything up to the LAST "@", so a password that itself contains "@" stays hidden.
@@ -79,7 +104,9 @@ export function mongoUriProblems(uri) {
   }
   if (ats === 1) {
     const [cred, hostPart] = rest.split('@');
-    if (!cred.includes(':')) problems.push('is missing ":password" after the username');
+    if (!cred.includes(':')) {
+      problems.push('has no password: set MONGODB_PASSWORD (or put ":password" after the username)');
+    }
     if (/[/?#]/.test(cred)) {
       problems.push('the password contains "/", "?" or "#": autogenerate a new password in Atlas or URL-encode it');
     }
