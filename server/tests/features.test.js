@@ -8,6 +8,7 @@ const { default: app } = await import('../src/app.js');
 const models = await import('../src/models/index.js');
 const { ratingEligibility } = await import('../src/controllers/educator.controller.js');
 const { clientIp } = await import('../src/utils/clientIp.js');
+const { userOrIpKey } = await import('../src/middleware/rateLimit.js');
 const { env } = await import('../src/config/env.js');
 
 let mongod;
@@ -59,6 +60,14 @@ describe('hardening', () => {
     expect(clientIp(req({ 'cf-connecting-ip': '203.0.113.9' }))).toBe('203.0.113.9');
     expect(clientIp(req({ 'cf-connecting-ip': '203.0.113.9, 10.0.0.1' }))).toBe('203.0.113.9');
     expect(clientIp(req({}))).toBe('10.0.0.5');
+  });
+
+  it('rate limits count signed-in users separately; forged tokens fall back to the IP', () => {
+    const req = (auth) => ({ ip: '10.0.0.5', get: (n) => ({ authorization: auth, 'cf-connecting-ip': '203.0.113.9' })[n.toLowerCase()] });
+    expect(userOrIpKey(req(`Bearer ${s.stu.token}`))).toBe(`user:${s.stu.user._id}`);
+    const forged = jwt.sign({ role: 'STUDENT' }, 'not-the-real-secret-but-long-enough-32+', { subject: 'aaaaaaaaaaaaaaaaaaaaaaaa' });
+    expect(userOrIpKey(req(`Bearer ${forged}`))).toBe('ip:203.0.113.9');
+    expect(userOrIpKey(req(undefined))).toBe('ip:203.0.113.9');
   });
 
   it('tokens issued before token versions existed still work (no forced logout on deploy)', async () => {
@@ -235,6 +244,43 @@ describe('abuse limits', () => {
       })),
     );
     expect((await api().post('/api/v1/spaces').set(bearer(s.edu2.token)).send({ title: 'too many', subject: 'maths' })).status).toBe(403);
+  });
+
+  it('caps one note by bytes, not characters', async () => {
+    const add = (contentMarkdown) =>
+      api().post(`/api/v1/spaces/${s.space._id}/locker`).set(bearer(s.edu.token)).send({ title: 'big', contentMarkdown });
+    expect((await add('a'.repeat(env.MAX_NOTE_BYTES))).status).toBe(201);
+    expect((await add('a'.repeat(env.MAX_NOTE_BYTES + 1))).status).toBe(400);
+    // 40k euro signs are only 40k characters but 120 KB of UTF-8
+    const euros = await add('€'.repeat(40_000));
+    expect(euros.status).toBe(400);
+    expect(euros.body.details[0].message).toMatch(/at most 100 KB/);
+  });
+
+  it("caps an educator's total note storage, while shrinking a note still works", async () => {
+    const big = await register({ fullName: 'Storage Filler', email: 'filler@x.com', role: 'EDUCATOR', subjects: ['history'] });
+    const space = (await api().post('/api/v1/spaces').set(bearer(big.token)).send({ title: 'Big', subject: 'history' })).body.space;
+    const chunk = 'x'.repeat(95_000);
+    const count = Math.ceil((env.MAX_NOTES_MB_PER_EDUCATOR * 1024 * 1024) / chunk.length);
+    await models.LockerItem.insertMany(
+      Array.from({ length: count }, (_, i) => ({
+        spaceId: space._id, educatorId: big.user._id, title: `n${i}`, itemType: 'RICH_NOTE', contentMarkdown: chunk,
+      })),
+    );
+    const full = await api().post(`/api/v1/spaces/${space._id}/locker`).set(bearer(big.token)).send({ title: 'more', contentMarkdown: 'hi' });
+    expect(full.status).toBe(403);
+    expect(full.body.message).toMatch(/Notes storage is full/);
+
+    const one = await models.LockerItem.findOne({ educatorId: big.user._id }).lean();
+    expect((await api().patch(`/api/v1/locker/${one._id}`).set(bearer(big.token)).send({ contentMarkdown: 'short now' })).status).toBe(200);
+  });
+
+  it('refuses an upload before reading the file when uploads are not configured', async () => {
+    const res = await api().post(`/api/v1/spaces/${s.space._id}/locker`).set(bearer(s.edu.token))
+      .field('title', 'Slides')
+      .attach('file', Buffer.from('%PDF-1.7 tiny'), { filename: 'a.pdf', contentType: 'application/pdf' });
+    expect(res.status).toBe(503);
+    expect(res.body.message).toMatch(/not configured/);
   });
 
   it('new members must wait before rating (sock-puppet brake)', async () => {

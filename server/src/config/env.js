@@ -41,11 +41,16 @@ const schema = z.object({
   CLOUDINARY_API_KEY: z.string().optional(),
   CLOUDINARY_API_SECRET: z.string().optional(),
   CLOUDINARY_FOLDER: z.string().default('deskfolio'),
-  MAX_UPLOAD_MB: z.coerce.number().positive().default(15),
+  MAX_UPLOAD_MB: z.coerce.number().positive().default(10),
 
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(15 * 60 * 1000),
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
-  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+  // FAILED logins allowed per visitor IP per window (successful ones don't count, so a
+  // classroom behind one school IP isn't locked out by everyone signing in).
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(30),
+  // Sign-ups per visitor IP per hour: room for a class to register together, but slows
+  // mass creation of fake accounts.
+  REGISTER_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(40),
 
   RANKING_MIN_REVIEWS_M: z.coerce.number().positive().default(10),
   RANKING_BASELINE_C: z.coerce.number().min(1).max(5).default(4.0),
@@ -64,6 +69,11 @@ const schema = z.object({
   MAX_SPACES_PER_EDUCATOR: z.coerce.number().int().positive().default(30),
   MAX_ITEMS_PER_SPACE: z.coerce.number().int().positive().default(300),
   MAX_SESSIONS_PER_SPACE: z.coerce.number().int().positive().default(300),
+  // Size limits: one note's Markdown, and everything one educator may store.
+  MAX_NOTE_BYTES: z.coerce.number().int().positive().default(100_000),
+  MAX_NOTES_MB_PER_EDUCATOR: z.coerce.number().positive().default(5), // Markdown kept in MongoDB
+  MAX_FILES_MB_PER_EDUCATOR: z.coerce.number().positive().default(200), // uploads kept on Cloudinary
+  MAX_CONCURRENT_UPLOADS: z.coerce.number().int().positive().default(3),
 
   // A student must have been enrolled this long before rating, which slows down
   // sock-puppet accounts that join a space just to rate it.
@@ -97,3 +107,10 @@ export const env = Object.freeze({
       parsed.data.CLOUDINARY_API_SECRET,
   ),
 });
+
+if (env.isProd && !env.CLIENT_IP_HEADER) {
+  console.warn(
+    '[config] CLIENT_IP_HEADER is not set: rate limits will key on req.ip. Behind a hosting proxy that is ' +
+      'often one shared address for every visitor (on Render set CLIENT_IP_HEADER=cf-connecting-ip).',
+  );
+}

@@ -69,7 +69,8 @@ export function createApp() {
       maxAge: 600,
     }),
   );
-  app.use(express.json({ limit: '1mb' }));
+  // Notes are capped at 100 KB of text, so no JSON request needs more than this.
+  app.use(express.json({ limit: '300kb' }));
   if (env.NODE_ENV !== 'test') {
     // Like morgan's "combined", but with the real visitor IP instead of the proxy's.
     morgan.token('client-ip', (req) => clientIp(req));

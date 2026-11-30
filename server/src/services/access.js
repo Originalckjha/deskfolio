@@ -36,9 +36,16 @@ export function allowedVisibilities({ isOwner, isAdmin, isEnrolled, space }) {
   return [];
 }
 
+// A private space must look exactly like a missing one to outsiders (404, never 403),
+// otherwise space ids can be probed to learn which private spaces exist.
+const hideIfInvisible = (access) => {
+  if (!access.canSeeSpace) throw ApiError.notFound('Space not found');
+};
+
 /** Loads a space and throws unless `user` is its educator. */
 export async function requireSpaceOwner(spaceId, user) {
   const access = await getSpaceAccess(spaceId, user);
+  hideIfInvisible(access);
   if (!access.isOwner) throw ApiError.forbidden('Only the educator who owns this space can do this');
   return access.space;
 }
@@ -46,6 +53,7 @@ export async function requireSpaceOwner(spaceId, user) {
 /** Owner, admin or enrolled student: needed for class links and history. */
 export async function requireSpaceMember(spaceId, user) {
   const access = await getSpaceAccess(spaceId, user);
+  hideIfInvisible(access);
   if (!(access.isOwner || access.isAdmin || access.isEnrolled)) {
     throw ApiError.forbidden('Join this space to see its classes');
   }

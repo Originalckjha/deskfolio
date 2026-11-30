@@ -3,6 +3,9 @@ import { cloudinary } from '../config/cloudinary.js';
 import { env } from '../config/env.js';
 import { ApiError } from '../utils/ApiError.js';
 
+/** True when Cloudinary keys are set, i.e. file uploads can work at all. */
+export const isStorageConfigured = () => env.cloudinaryEnabled;
+
 /**
  * Streams a buffer to Cloudinary. PDFs and slides go up as `raw` so they download
  * as the original file (Cloudinary treats PDFs uploaded as `image` as restricted

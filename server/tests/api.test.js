@@ -11,6 +11,7 @@ vi.mock('../src/services/storage.js', () => ({
     bytes: 10,
   })),
   deleteAsset: vi.fn(async () => {}),
+  isStorageConfigured: () => true,
 }));
 
 const { default: app } = await import('../src/app.js');
@@ -139,6 +140,20 @@ describe('spaces', () => {
     expect((await api().get(`/api/v1/spaces/${s.privateSpace._id}`)).status).toBe(404);
     expect((await api().get(`/api/v1/spaces/${s.space._id}`)).status).toBe(200);
   });
+
+  it('a private space answers 404 (not 403) on every route, so its existence never leaks', async () => {
+    const id = s.privateSpace._id;
+    const outsider = bearer(s.outsider.token);
+    const otherEdu = bearer(s.edu2.token);
+    expect((await api().get(`/api/v1/spaces/${id}/history`).set(outsider)).status).toBe(404);
+    expect((await api().get(`/api/v1/spaces/${id}/locker`).set(outsider)).status).toBe(404);
+    expect((await api().get(`/api/v1/spaces/${id}/students`).set(otherEdu)).status).toBe(404);
+    expect((await api().patch(`/api/v1/spaces/${id}`).set(otherEdu).send({ title: 'Hijacked' })).status).toBe(404);
+    expect((await api().post(`/api/v1/spaces/${id}/join-code`).set(otherEdu)).status).toBe(404);
+    expect((await api().post(`/api/v1/spaces/${id}/locker`).set(otherEdu).send({ title: 'x', contentMarkdown: 'y' })).status).toBe(404);
+    // ...exactly like a space that doesn't exist at all
+    expect((await api().get('/api/v1/spaces/0123456789abcdef01234567/history').set(outsider)).status).toBe(404);
+  });
 });
 
 describe('notes locker', () => {
@@ -203,12 +218,14 @@ describe('notes locker', () => {
     expect((await api().get(`/api/v1/locker/${s.privateNote._id}`).set(bearer(s.stu.token))).status).toBe(404);
   });
 
-  it('download counter increments only for permitted viewers', async () => {
+  it('open counter: permitted viewers only, each counted once per day', async () => {
     const one = await api().patch(`/api/v1/locker/${s.pdf._id}/download`).set(bearer(s.stu.token));
-    const two = await api().patch(`/api/v1/locker/${s.pdf._id}/download`).set(bearer(s.stu.token));
+    const again = await api().patch(`/api/v1/locker/${s.pdf._id}/download`).set(bearer(s.stu.token));
     expect(one.body.downloadCount).toBe(1);
-    expect(two.body.downloadCount).toBe(2);
-    expect(two.body.fileUrl).toMatch(/^https:\/\/res\.cloudinary\.com/);
+    expect(again.body.downloadCount).toBe(1); // repeating doesn't inflate the count
+    expect(again.body.fileUrl).toMatch(/^https:\/\/res\.cloudinary\.com/);
+    const owner = await api().patch(`/api/v1/locker/${s.pdf._id}/download`).set(bearer(s.edu.token));
+    expect(owner.body.downloadCount).toBe(2); // a different viewer does count
     expect((await api().patch(`/api/v1/locker/${s.pdf._id}/download`)).status).toBe(404);
   });
 });

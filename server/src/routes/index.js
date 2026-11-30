@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { verifyJWT, optionalAuth, requireRole } from '../middleware/auth.js';
-import { authLimiter, sensitiveLimiter } from '../middleware/rateLimit.js';
+import { loginLimiter, registerLimiter, sensitiveLimiter } from '../middleware/rateLimit.js';
 import { validate } from '../middleware/validate.js';
 import { uploadSingleFile } from '../middleware/upload.js';
 import * as v from '../validators/schemas.js';
@@ -15,8 +15,8 @@ const STUDENT = 'STUDENT';
 const router = Router();
 
 // ---- Auth ----
-router.post('/auth/register', authLimiter, validate({ body: v.registerBody }), auth.register);
-router.post('/auth/login', authLimiter, validate({ body: v.loginBody }), auth.login);
+router.post('/auth/register', registerLimiter, validate({ body: v.registerBody }), auth.register);
+router.post('/auth/login', loginLimiter, validate({ body: v.loginBody }), auth.login);
 router.get('/auth/me', verifyJWT, auth.me);
 router.patch('/auth/me', verifyJWT, validate({ body: v.updateMeBody }), auth.updateMe);
 router.post(
@@ -61,8 +61,10 @@ router.post(
   '/spaces/:spaceId/locker',
   verifyJWT,
   requireRole(EDUCATOR),
+  validate({ params: v.spaceParams }),
+  locker.checkCanAddItem, // owner, item cap and upload quota BEFORE any file is buffered
   uploadSingleFile, // parses multipart; JSON bodies pass straight through
-  validate({ params: v.spaceParams, body: v.createLockerBody }),
+  validate({ body: v.createLockerBody }),
   locker.createItem,
 );
 router.get('/spaces/:spaceId/locker', optionalAuth, validate({ params: v.spaceParams }), locker.listItems);

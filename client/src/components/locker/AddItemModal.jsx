@@ -7,7 +7,7 @@ import { Button, Field, Input, Modal, Select, Tabs, cx } from '../ui/index.jsx';
 import MarkdownEditor from './MarkdownEditor.jsx';
 import { formatFileSize } from '../../utils/format.js';
 
-const MAX_MB = 15;
+const MAX_MB = 10; // keep in step with the server's MAX_UPLOAD_MB
 const ACCEPT = '.pdf,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp';
 
 const blank = { title: '', folderName: '', visibility: 'ENROLLED_ONLY', contentMarkdown: '', fileUrl: '', file: null };

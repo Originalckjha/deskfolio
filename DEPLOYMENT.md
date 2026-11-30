@@ -61,7 +61,11 @@ N chars (…)` shows what Render used (never the password itself):
 | `CLIENT_IP_HEADER` | `cf-connecting-ip` | Render sits behind Cloudflare, so `req.ip` is a shared internal proxy address. Rate limits and logs use Cloudflare's real-visitor header instead. Only set this behind a proxy that overwrites the header. |
 | `CLIENT_ORIGINS` | `https://deskfolio.onrender.com` | Sites allowed to call the API from a browser. Add your custom domain here if you set one up. |
 | `RATING_MIN_ENROLLED_HOURS` | `24` | How long a student must be enrolled before rating, to slow down fake "student" accounts. |
-| `MAX_SPACES_PER_EDUCATOR` / `MAX_ITEMS_PER_SPACE` / `MAX_SESSIONS_PER_SPACE` | `30` / `300` / `300` | Caps that stop one account from filling the free 512 MB database. |
+| `MAX_SPACES_PER_EDUCATOR` / `MAX_ITEMS_PER_SPACE` / `MAX_SESSIONS_PER_SPACE` | `30` / `300` / `300` | Count caps per account. |
+| `MAX_NOTE_BYTES` / `MAX_NOTES_MB_PER_EDUCATOR` | `100000` / `5` | Size of one note and all of an educator's notes, so nobody can fill the free 512 MB database. |
+| `MAX_UPLOAD_MB` / `MAX_FILES_MB_PER_EDUCATOR` / `MAX_CONCURRENT_UPLOADS` | `10` / `200` / `3` | File limits; uploads are checked before they're read into memory. |
+| `RATE_LIMIT_MAX` | `300` per 15 min | API requests per signed-in user (anonymous visitors: per IP). |
+| `AUTH_RATE_LIMIT_MAX` / `REGISTER_RATE_LIMIT_MAX` | `30` per 15 min / `40` per hour | **Failed** logins per IP / sign-ups per IP; sized so a class behind one school IP can register and sign in together. |
 
 ### Free-tier behaviour
 

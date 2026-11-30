@@ -6,8 +6,13 @@ import { errorMessage } from '../../api/client.js';
 import { Button, Field, Input } from '../../components/ui/index.jsx';
 import AuthShell from './AuthShell.jsx';
 
-/** Only allow in-app redirects (no //evil.com or absolute URLs). */
-export const safeNext = (next) => (next && next.startsWith('/') && !next.startsWith('//') ? next : null);
+/**
+ * Only allow in-app redirects. Rejects //evil.com and anything a browser could turn into
+ * one: backslashes, control characters, whitespace and percent-encoding (app paths never
+ * need them).
+ */
+const SAFE_PATH = /^\/(?![/\\])[^\\%\u0000-\u0020\u007f]*$/;
+export const safeNext = (next) => (typeof next === 'string' && SAFE_PATH.test(next) ? next : null);
 
 export default function Login() {
   const { login, user } = useAuth();

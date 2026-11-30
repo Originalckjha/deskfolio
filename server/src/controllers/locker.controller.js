@@ -2,20 +2,40 @@ import { env } from '../config/env.js';
 import { LockerItem, ITEM_TYPES } from '../models/LockerItem.js';
 import { ClassSession } from '../models/ClassSession.js';
 import { ApiError } from '../utils/ApiError.js';
+import { clientIp } from '../utils/clientIp.js';
 import { verifyFileContent, resourceTypeFor } from '../utils/fileType.js';
 import { getSpaceAccess, allowedVisibilities, requireSpaceOwner } from '../services/access.js';
-import { uploadBuffer, deleteAsset } from '../services/storage.js';
+import { uploadBuffer, deleteAsset, isStorageConfigured } from '../services/storage.js';
+import { assertFilesFit, assertNotesFit } from '../services/quota.js';
+import { shouldCountOpen } from '../services/openCounter.js';
+import { isMultipart } from '../middleware/upload.js';
 
 const LIST_FIELDS = '-contentMarkdown -filePublicId -__v';
+const noteBytes = (s) => Buffer.byteLength(s ?? '', 'utf8');
+
+/**
+ * Runs BEFORE the multipart parser: ownership, the item cap and (for uploads) storage
+ * availability and quota are checked first, so a refused request never gets a file
+ * buffered into memory.
+ */
+export async function checkCanAddItem(req, _res, next) {
+  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
+  if ((await LockerItem.countDocuments({ spaceId: space._id })) >= env.MAX_ITEMS_PER_SPACE) {
+    throw ApiError.forbidden(`This space has reached its limit of ${env.MAX_ITEMS_PER_SPACE} items`);
+  }
+  if (isMultipart(req)) {
+    if (!isStorageConfigured()) throw new ApiError(503, 'File uploads are not configured on this server');
+    // The request size is a close upper bound for the file before it is read.
+    await assertFilesFit(req.user.id, Number(req.get('content-length')) || 0);
+  }
+  req.space = space;
+  next();
+}
 
 // POST /spaces/:spaceId/locker  (EDUCATOR owner)
 // JSON body for notes/links, or multipart/form-data with a `file` field for uploads.
 export async function createItem(req, res) {
-  const space = await requireSpaceOwner(req.valid.params.spaceId, req.user);
-  // Checked before any upload, so a full space never sends files to Cloudinary.
-  if ((await LockerItem.countDocuments({ spaceId: space._id })) >= env.MAX_ITEMS_PER_SPACE) {
-    throw ApiError.forbidden(`This space has reached its limit of ${env.MAX_ITEMS_PER_SPACE} items`);
-  }
+  const space = req.space ?? (await requireSpaceOwner(req.valid.params.spaceId, req.user));
   const body = req.valid.body;
   const base = {
     spaceId: space._id,
@@ -27,6 +47,7 @@ export async function createItem(req, res) {
 
   if (req.file) {
     const { ext, resourceType } = verifyFileContent(req.file.buffer, req.file.mimetype);
+    await assertFilesFit(req.user.id, req.file.size);
     const uploaded = await uploadBuffer(req.file.buffer, { folder: String(space._id), ext, resourceType });
     try {
       const item = await LockerItem.create({
@@ -48,6 +69,7 @@ export async function createItem(req, res) {
   if (itemType === ITEM_TYPES.FILE_UPLOAD) {
     throw ApiError.badRequest('Attach a file in the "file" field (multipart/form-data)');
   }
+  if (itemType === ITEM_TYPES.RICH_NOTE) await assertNotesFit(req.user.id, noteBytes(body.contentMarkdown));
 
   const item = await LockerItem.create({
     ...base,
@@ -95,6 +117,11 @@ export async function getItem(req, res) {
 // PATCH /locker/:id/download  → counts the download and returns the URL to open
 export async function registerDownload(req, res) {
   const item = await loadReadableItem(req.valid.params.id, req.user);
+  // Each viewer counts once per day, so the public "N opens" can't be pumped up.
+  const viewer = req.user ? `user:${req.user.id}` : `ip:${clientIp(req)}`;
+  if (!shouldCountOpen(String(item._id), viewer)) {
+    return res.json({ success: true, fileUrl: item.fileUrl ?? null, downloadCount: item.downloadCount ?? 0 });
+  }
   const updated = await LockerItem.findByIdAndUpdate(
     item._id,
     { $inc: { downloadCount: 1 } },
@@ -115,6 +142,9 @@ export async function updateItem(req, res) {
   }
   if (fileUrl !== undefined && item.itemType !== ITEM_TYPES.EXTERNAL_LINK) {
     throw ApiError.badRequest('Only links have an editable URL (re-upload a file to replace it)');
+  }
+  if (contentMarkdown !== undefined) {
+    await assertNotesFit(req.user.id, noteBytes(contentMarkdown) - noteBytes(item.contentMarkdown));
   }
 
   item.set(
